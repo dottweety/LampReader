@@ -9,25 +9,40 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
+
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build debug APK
+        with:
+          gradle-version: 8.14.3
+
+      - name: Find the project folder
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          DIR=$(dirname "$(find . -name settings.gradle.kts -not -path '*/.git/*' | head -n 1)")
+          if [ -z "$DIR" ] || [ "$DIR" = "." -a ! -f settings.gradle.kts ]; then
+            echo "settings.gradle.kts not found - were all files uploaded?"; ls -R | head -50; exit 1
+          fi
+          echo "Project folder: $DIR"
+          echo "PROJECT_DIR=$DIR" >> $GITHUB_ENV
+
+      - name: Build debug APK
+        run: cd "$PROJECT_DIR" && gradle assembleDebug --stacktrace
+
       - uses: actions/upload-artifact@v4
         with:
           name: Lamp-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+
       - name: Build release APK
         continue-on-error: true
-        run: ./gradlew assembleRelease
+        run: cd "$PROJECT_DIR" && gradle assembleRelease
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Lamp-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
           if-no-files-found: ignore
