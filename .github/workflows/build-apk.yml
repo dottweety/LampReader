@@ -19,14 +19,29 @@ jobs:
         with:
           gradle-version: 8.14.3
 
-      - name: Find the project folder
+      - name: Unpack the app source
         run: |
-          DIR=$(dirname "$(find . -name settings.gradle.kts -not -path '*/.git/*' | head -n 1)")
-          if [ -z "$DIR" ] || [ "$DIR" = "." -a ! -f settings.gradle.kts ]; then
-            echo "settings.gradle.kts not found - were all files uploaded?"; ls -R | head -50; exit 1
-          fi
+          if [ -f lamp-src.zip ]; then unzip -o -q lamp-src.zip -d src; fi
+          FOUND=$(find . -name settings.gradle.kts -not -path './.git/*' | head -n 1)
+          if [ -z "$FOUND" ]; then echo "App source not found. Upload lamp-src.zip to the repository."; ls -la; exit 1; fi
+          DIR=$(dirname "$FOUND")
           echo "Project folder: $DIR"
           echo "PROJECT_DIR=$DIR" >> $GITHUB_ENV
+
+      - name: Build the Bible database (public-domain texts)
+        run: |
+          ASSETS="$PROJECT_DIR/app/src/main/assets"
+          mkdir -p "$ASSETS"
+          if [ -f "$ASSETS/bibles.db.gz" ]; then echo "Database already present"; exit 0; fi
+          SHA=59b18c5af5845728c275d5b7178ad0d024172b1f
+          mkdir -p bible-json
+          for t in KJV BSB ASV NHEB AKJV ACV BBE YLT Darby Webster Rotherham Geneva1599 DRC DutSVV; do
+            curl -fsSL --retry 3 -o "bible-json/$t.json" \
+              "https://raw.githubusercontent.com/scrollmapper/bible_databases/$SHA/formats/json/$t.json"
+          done
+          python3 "$PROJECT_DIR/tools/build_db.py" bible-json "$ASSETS/bibles.db"
+          gzip -9 -n -f "$ASSETS/bibles.db"
+          ls -la "$ASSETS"
 
       - name: Build debug APK
         run: cd "$PROJECT_DIR" && gradle assembleDebug --stacktrace
