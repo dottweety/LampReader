@@ -32,7 +32,7 @@ jobs:
         run: |
           ASSETS="$PROJECT_DIR/app/src/main/assets"
           mkdir -p "$ASSETS"
-          if [ -f "$ASSETS/bibles.db.gz" ]; then echo "Database already present"; exit 0; fi
+          if [ -f "$ASSETS/bibles.db.gz" ]; then echo "Database already present"; ls -la "$ASSETS"; exit 0; fi
           SHA=59b18c5af5845728c275d5b7178ad0d024172b1f
           mkdir -p bible-json
           for t in KJV BSB ASV NHEB AKJV ACV BBE YLT Darby Webster Rotherham Geneva1599 DRC DutSVV; do
@@ -44,7 +44,14 @@ jobs:
           ls -la "$ASSETS"
 
       - name: Build debug APK
-        run: cd "$PROJECT_DIR" && gradle assembleDebug --stacktrace
+        run: cd "$PROJECT_DIR" && gradle clean assembleDebug --stacktrace
+
+      - name: Check the Bibles are inside the APK
+        run: |
+          APK=$(ls "$PROJECT_DIR"/app/build/outputs/apk/debug/*.apk | head -n 1)
+          ls -la "$APK"
+          unzip -l "$APK" | grep -i 'assets/' || true
+          if unzip -l "$APK" | grep -q 'assets/bibles\.db'; then echo "Bibles are inside the APK"; else echo "::error::The Bibles file is NOT inside the APK"; exit 1; fi
 
       - uses: actions/upload-artifact@v4
         with:
